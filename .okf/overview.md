@@ -1,11 +1,11 @@
 ---
 type: Package
 title: dept-of-scrapyard-robotics/ssd1306
-description: SSD1306 OLED panel driver for scrapyard-io/framework 0.10 — identity, requires, classes, boot sequence, errors.
+description: SSD1306 OLED panel driver for scrapyard-io/framework 0.11 — identity, requires, classes, boot sequence, errors.
 resource: composer.json
 tags: [ssd1306, oled, display, i2c, spi, package]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T21:10:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-02T03:10:48Z }
 sources:
   - id: composer
     resource: composer.json
@@ -31,7 +31,7 @@ sources:
 
 | Field | Value |
 |---|---|
-| Composer | `dept-of-scrapyard-robotics/ssd1306` **0.10.0**, alias `dev-main` → `0.10.x-dev` |
+| Composer | `dept-of-scrapyard-robotics/ssd1306` **0.11.0**, alias `dev-main` → `0.11.x-dev` |
 | PHP | `^8.4\|^8.5\|^8.6` |
 | Namespace | `DeptOfScrapyardRobotics\Displays\SSD1306\` → `src/` |
 | Provider | `Providers\SSD1306ServiceProvider` (`extra.venusian.providers`) |
@@ -43,12 +43,13 @@ Split components only.[^composer]
 
 | Package | Why |
 |---|---|
-| `gpio/contracts` | transport, `DisplayPanel` + children, `DataCommander`; exception root |
-| `gpio/integrated-circuits` | `Bootable`, `DataRegister` |
-| `gpio/nuts-and-bolts` | `byte2bits()` in breakouts |
-| `venusian-surface/contracts` | `FormatSpec` + framebuffer enums |
-| `venusian-voyager/nuts-and-bolts` | `ServiceProvider` |
-| `venusian-voyager/vessel` | `ControlPanel` — factories resolve `gpio.i2c` / `gpio.spi` / `gpio.digital` |
+| `gpio/contracts` ^0.11.1 | transport, `DisplayPanel` + children (`TransmitsFromMemory`), `DataCommander`, `WritesFromMemory` / `WritesLeadFromMemory`; exception root |
+| `gpio/integrated-circuits` ^0.11.1 | `Bootable`, `DataRegister` |
+| `gpio/nuts-and-bolts` ^0.11.1 | `byte2bits()` in breakouts |
+| `venusian-surface/contracts` ^0.11.0 | `StatesFormat` + the format enums |
+| `venusian-surface/nuts-and-bolts` ^0.11.0 | `FormatSpec` |
+| `venusian-voyager/nuts-and-bolts` ^0.11.0 | `ServiceProvider` |
+| `venusian-voyager/vessel` ^0.11.0 | `ControlPanel` — factories resolve `gpio.i2c` / `gpio.spi` / `gpio.digital` |
 
 Suggests: `gpio/i2c`, `gpio/spi`, `gpio/digital`, `microscrap/scrapyard-linux` (driver `native`, ext-posi), `microscrap/scrapyard-usb` (driver `usb`, ext-ftdi).
 
@@ -56,10 +57,10 @@ Suggests: `gpio/i2c`, `gpio/spi`, `gpio/digital`, `microscrap/scrapyard-linux` (
 
 | Class | Role |
 |---|---|
-| `SSD1306` | panel; `Bootable` + `DisplayPanel` + `WindowAddressable` + `Switchable`; `formatSpec()` fixed for every addressing mode; `i2c()` / `spi()` factories[^panel] |
+| `SSD1306` | panel; `Bootable` + `DisplayPanel` + `WindowAddressable` + `Switchable` + `TransmitsFromMemory` + `StatesFormat`; `formatSpec()` fixed for every addressing mode; `i2c()` / `spi()` factories[^panel] |
 | `SSD1306Configuration` | geometry + every setting; the panel's state |
-| `Transports\SSD1306I2CTransport` | wraps `I2CTransport`; control bytes 0x00 / 0x40 |
-| `Transports\SSD1306SPITransport` | wraps `SPITransport` + DC + RST `DigitalOutTransport` |
+| `Transports\SSD1306I2CTransport` | wraps `I2CTransport`; control bytes 0x00 / 0x40; from memory through `WritesLeadFromMemory` |
+| `Transports\SSD1306SPITransport` | wraps `SPITransport` + DC + RST `DigitalOutTransport`; from memory through `WritesFromMemory` |
 | `Breakouts\{DataClock, ChargePump, COMPinsHWConfig, SegmentRemap, COMScanDirection}` | readonly register breakouts |
 | `Enums\{OpCode, AddressingMode, VoltageCommonHigh, Precharge, StartLineCommand, I2CAddress, SPIClock, CatalogIc}` | typed register values |
 
@@ -84,6 +85,9 @@ Every bus write checked: short or failed write (NACK, bus error) → `writeFaile
 | `wrongSpiMode` | bus already open in mode 1 or 2 |
 | `incompletePin` | `dc` / `rst` config missing `driver`, `device` or `pin` |
 | `writeFailed` | bus wrote fewer bytes than asked |
+| `wrongByteCount` | `transmitFrom()` spans total other than width × pages covered; nothing sent |
+| `busCannotSendFromMemory` | `transmitFrom()` on a bus without `WritesLeadFromMemory` (I2C) or `WritesFromMemory` (SPI) |
+| `addressingModeNotRestored` | vertical mode not put back after `transmitFrom()`; chip left horizontal |
 | `invalidPacketSize` | `max_packet_size` < 1, or > 8191 on I2C |
 | `invalidMux` | multiplex outside 16–63 (height outside 17–64) |
 | `invalidOffset` / `invalidStartLine` | outside 0–63 |

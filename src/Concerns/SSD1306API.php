@@ -15,7 +15,7 @@ use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306VoltageCommonHigh;
 use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Configuration;
 use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Exception;
 use DeptOfScrapyardRobotics\Displays\SSD1306\Transports\SSD1306DataTransport;
-use Surface\Contracts\Framebuffers\FormatSpec;
+use Surface\NutsAndBolts\FormatSpec;
 
 trait SSD1306API
 {

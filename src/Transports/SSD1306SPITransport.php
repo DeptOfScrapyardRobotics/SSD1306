@@ -4,6 +4,8 @@ namespace DeptOfScrapyardRobotics\Displays\SSD1306\Transports;
 
 use GeneralPurposeIO\Contracts\Digital\DigitalOutTransport;
 use GeneralPurposeIO\Contracts\SPI\SPITransport;
+use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
+use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Exception;
 
 /** 4-wire SPI: DC low for commands, high for display RAM bytes; RST pulses the chip's reset on boot. */
 class SSD1306SPITransport extends SSD1306DataTransport
@@ -40,6 +42,17 @@ class SSD1306SPITransport extends SSD1306DataTransport
         foreach (array_chunk($data, $this->max_packet_size) as $chunk) {
             $this->checked('data', count($chunk), $this->transport->write($chunk));
         }
+    }
+
+    /** One packet from memory: DC high, then the span bytes in one write. */
+    protected function sendDataFrom(array $spans): void
+    {
+        if (! $this->transport instanceof WritesFromMemory) {
+            throw SSD1306Exception::busCannotSendFromMemory($this->transport::class, WritesFromMemory::class);
+        }
+
+        $this->dc->high();
+        $this->checked('data', array_sum(array_column($spans, 1)), $this->transport->writeFrom($spans));
     }
 
     /** RES# low for at least 3 µs resets the chip; it is ready again once RES# is high. */

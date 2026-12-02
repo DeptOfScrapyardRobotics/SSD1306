@@ -5,7 +5,7 @@
 
 Drive SSD1306 monochrome OLED displays from PHP over I2C or SPI, using the ScrapyardIO GPIO framework.
 
-`dept-of-scrapyard-robotics/ssd1306` boots the panel with the datasheet init sequence and writes frames into its display RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, which is what a Surface framebuffer produces. Contrast, inversion, addressing mode, scan direction and the other chip settings are typed properties.
+`dept-of-scrapyard-robotics/ssd1306` boots the panel with the datasheet init sequence and writes frames into its display RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, as a list or straight from memory. Contrast, inversion, addressing mode, scan direction and the other chip settings are typed properties.
 
 ```
 ext-posi / ext-ftdi            1:1 system and libftdi calls
@@ -18,12 +18,11 @@ ext-posi / ext-ftdi            1:1 system and libftdi calls
 ## Requirements
 
 - PHP 8.4 or newer
-- A Venusian 0.10 application with the `scrapyard-io/framework` 0.10 components (`gpio/i2c`, `gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
-- `venusian-surface/contracts` 0.10, for the `FormatSpec` the panel describes its bytes with
+- A Venusian 0.11 application with the `scrapyard-io/framework` 0.11.1 components (`gpio/i2c`, `gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
+- `venusian-surface/contracts` and `venusian-surface/nuts-and-bolts` 0.11, for the `FormatSpec` the panel states its bytes in
 - An adapter for your hardware:
   - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board: `i2c-dev`, `spidev` and `libgpiod`, needs `ext-posi`
   - `microscrap/scrapyard-usb` (driver `usb`) for FTDI MPSSE boards such as the FT232H, needs `ext-ftdi`
-- `venusian-surface/framebuffers` 0.10 if you want Surface to pack your frames
 
 ## Installation
 
@@ -59,24 +58,22 @@ return [
 ```
 
 ```php
-use Surface\Framebuffers\Native\NativeFramebufferDriver;
-
 $panel = app('circuit')->conjure('ssd1306');   // connected, reset and booted
 
-$spec = $panel->formatSpec();
-$fb = (new NativeFramebufferDriver)->full($spec, $panel->width(), $panel->height());
+$width = $panel->width();
+$pages = $panel->height() >> 3;
+$frame = array_fill(0, $width * $pages, 0x00);
 
-for ($x = 0; $x < $panel->width(); $x++) {      // a border
-    $fb->setPixel($x, 0, 1);
-    $fb->setPixel($x, $panel->height() - 1, 1);
+for ($x = 0; $x < $width; $x++) {               // a border: top row, bottom row
+    $frame[$x] |= 0x01;
+    $frame[($pages - 1) * $width + $x] |= 0x80;
 }
-for ($y = 0; $y < $panel->height(); $y++) {
-    $fb->setPixel(0, $y, 1);
-    $fb->setPixel($panel->width() - 1, $y, 1);
+for ($page = 0; $page < $pages; $page++) {      // left and right columns
+    $frame[$page * $width] = 0xFF;
+    $frame[$page * $width + $width - 1] = 0xFF;
 }
-$fb->setSegment(2, 2, 8, 8, 1);                 // a solid square in the corner
 
-$panel->transmit(0, 0, $fb->flush($spec, true));
+$panel->transmit(0, 0, $frame);
 ```
 
 On a Raspberry Pi 5 that boots in about 8 ms and sends a full frame in about 29 ms.
@@ -153,27 +150,31 @@ $panel = new SSD1306(new SSD1306I2CTransport($slave), new SSD1306Configuration(h
 `transmit($x, $y, $bytes, $width, $height)` writes those bytes into the rectangle at `($x, $y)`. Leave `$width` and `$height` off for the whole panel. The panel is window-addressable, so a region write leaves the rest of the screen alone:
 
 ```php
-use Surface\Contracts\Framebuffers\Region;
-
-$fb->setSegment(48, 24, 32, 16, 1);
-$region = new Region(48, 24, 32, 16);
-
-$panel->transmit($region->x, $region->y, $fb->flushRegion($region, $spec, true), $region->width, $region->height);
+$panel->transmit(48, 24, array_fill(0, 32 * 2, 0xFF), 32, 16);   // a solid 32×16 block: two pages of 32 columns
 ```
 
 `y` and `height` cover whole 8-row pages. A 32×16 region takes about 2.5 ms on the Pi's I2C bus.
 
 Frames go out in packets of `max_packet_size` bytes (1024 by default). On I2C a packet can be up to 8191 bytes, the bus's 8192-byte message less the control byte. SPI adapters split long writes themselves, so SPI has no upper bound.
 
+### From memory
+
+`transmitFrom($x, $y, $spans, $width, $height)` takes the same bytes, already in memory in this process, as `[address, length]` spans instead of a list. No PHP string or array holds them: on I2C each packet goes out as the `0x40` control byte followed by the span bytes in one write, through a bus that implements `WritesLeadFromMemory` (the `native` driver's I2C does); on SPI the spans go out with DC high through a bus that implements `WritesFromMemory`. A bus that implements neither is refused with `SSD1306Exception::busCannotSendFromMemory()`. The spans must hold exactly width × the pages the window covers bytes (`((y + height - 1) >> 3) - (y >> 3) + 1` pages: 1024 for a 128×64 frame, 64 for a 32×16 block on page boundaries); any other total is refused with `wrongByteCount()` before a command goes out. The memory must stay valid until the call returns.
+
+```php
+// $address holds a 1024-byte frame packed per formatSpec()
+$panel->transmitFrom(0, 0, [[$address, 1024]]);
+```
+
 ### Addressing modes
 
-The panel takes the same bytes in horizontal, vertical and page addressing. In vertical mode it reorders them column by column before sending. In page mode it positions and sends each page on its own, because the chip ignores the column/page window in that mode.
+The panel takes the same bytes in horizontal, vertical and page addressing. In vertical mode it reorders them column by column before sending. In page mode it positions and sends each page on its own, because the chip ignores the column/page window in that mode. From memory, vertical mode switches the chip to horizontal addressing for the send, since the bytes cannot be reordered without a copy, and puts vertical back afterwards, also when the send fails; if that fails, `addressingModeNotRestored()` says the chip is left in horizontal mode.
 
 ```php
 use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306AddressingMode;
 
 $panel->addressing_mode = SSD1306AddressingMode::PAGE_ADDRESSING_MODE;
-$panel->transmit(0, 0, $fb->flush($spec, true));   // same picture
+$panel->transmit(0, 0, $frame);   // same picture
 ```
 
 ## Settings

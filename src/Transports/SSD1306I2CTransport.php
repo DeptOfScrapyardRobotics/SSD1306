@@ -2,7 +2,9 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Transports;
 
+use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Exception;
 use GeneralPurposeIO\Contracts\I2C\I2CTransport;
+use GeneralPurposeIO\Contracts\I2C\WritesLeadFromMemory;
 
 /** Control byte 0x00 before commands, 0x40 before display RAM bytes. */
 class SSD1306I2CTransport extends SSD1306DataTransport
@@ -29,6 +31,17 @@ class SSD1306I2CTransport extends SSD1306DataTransport
             $packet = [0x40, ...$chunk];
             $this->checked('data', count($packet), $this->transport->write($packet));
         }
+    }
+
+    /** One packet from memory: the 0x40 control byte, then the span bytes, in one write. */
+    protected function sendDataFrom(array $spans): void
+    {
+        if (! $this->transport instanceof WritesLeadFromMemory) {
+            throw SSD1306Exception::busCannotSendFromMemory($this->transport::class, WritesLeadFromMemory::class);
+        }
+
+        $expected = 1 + array_sum(array_column($spans, 1));
+        $this->checked('data', $expected, $this->transport->writeLeadFrom("\x40", $spans));
     }
 
     /** gpio/i2c takes 8192 bytes per message; the control byte rides in front of each packet. */

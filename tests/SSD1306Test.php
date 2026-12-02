@@ -13,11 +13,11 @@ use DeptOfScrapyardRobotics\Displays\SSD1306\Transports\SSD1306I2CTransport;
 use DeptOfScrapyardRobotics\Displays\SSD1306\Transports\SSD1306SPITransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\BitOrder;
-use Surface\Contracts\Framebuffers\FormatSpec;
-use Surface\Contracts\Framebuffers\PageAxis;
-use Surface\Contracts\Framebuffers\PixelFormat;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\Contracts\NutsAndBolts\BitOrder;
+use Surface\NutsAndBolts\FormatSpec;
+use Surface\Contracts\NutsAndBolts\PageAxis;
+use Surface\Contracts\NutsAndBolts\PixelFormat;
 
 /** The datasheet init sequence with this package's defaults, one entry per command. */
 function defaultBootCommands(): array
@@ -127,6 +127,12 @@ it('exposes one FormatSpec, the same in every addressing mode', function (): voi
         expect($panel->addressing_mode)->toBe($mode)
             ->and($panel->formatSpec())->toEqual($spec);
     }
+});
+
+it('builds its format and describes it', function (): void {
+    [$panel] = i2cPanel(boot: false);
+
+    expect($panel->formatSpec()->describe())->toBe('1-bit vertical pages, low bit first');
 });
 
 it('boots in any addressing mode', function (SSD1306AddressingMode $mode): void {

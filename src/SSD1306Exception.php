@@ -41,6 +41,21 @@ class SSD1306Exception extends CircuitException
         return new static("SSD1306 {$what} write failed: {$written} of {$expected} bytes. Check the panel's power, wiring and address.");
     }
 
+    public static function busCannotSendFromMemory(string $bus, string $contract): static
+    {
+        return new static("SSD1306 cannot send display RAM bytes from memory: its bus [{$bus}] does not implement {$contract}.");
+    }
+
+    public static function wrongByteCount(int $expected, int $given): static
+    {
+        return new static("SSD1306 transmitFrom() needs {$expected} bytes for its window (width × pages), and the spans hold {$given}.");
+    }
+
+    public static function addressingModeNotRestored(string $mode, \Throwable $previous): static
+    {
+        return new static("SSD1306 could not put {$mode} back after a send from memory; the chip is left in horizontal addressing mode.", previous: $previous);
+    }
+
     public static function invalidPacketSize(int $size, int $max): static
     {
         return new static("SSD1306 max_packet_size {$size} must be at least 1 and at most {$max} on this bus.");

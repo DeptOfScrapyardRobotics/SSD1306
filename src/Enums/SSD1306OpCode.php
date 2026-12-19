@@ -11,6 +11,9 @@ enum SSD1306OpCode: int
     case SET_PAGE_ADDRESS = 0x22;
     case STOP_SCROLLING = 0x2E;
 
+    /** The line, 0-63, is the opcode's low six bits. */
+    case DISPLAY_START_LINE = 0x40;
+
     case CONTRAST_REGISTER = 0x81;
     case CP_REGULATOR_REGISTER = 0x8D;
 
@@ -21,17 +24,18 @@ enum SSD1306OpCode: int
     case INVERT_DISPLAY_OFF = 0xA6;
     case INVERT_DISPLAY_ON = 0xA7;
     case MUX_REGISTER = 0xA8;
-    case PAGE_MODE_PAGE_START = 0xB0;
     case TOGGLE_DISPLAY_OFF = 0xAE;
     case TOGGLE_DISPLAY_ON = 0xAF;
 
-    case MAP_COL_0_TO_COL_0 = 0xC0;
-    case MAP_COL_0_TO_COL_N_MINUS_1 = 0xC8;
+    /** The page, 0-7, is the opcode's low three bits. */
+    case PAGE_MODE_PAGE_START = 0xB0;
 
-    case COM_PINS_HW_CONFIG_REGISTER = 0xDA;
+    case SCAN_ROWS_FORWARD = 0xC0;
+    case SCAN_ROWS_REVERSED = 0xC8;
+
     case VERTICAL_OFFSET_REGISTER = 0xD3;
     case DISPLAY_CLOCK_REGISTER = 0xD5;
     case SET_PRECHARGE_PERIOD = 0xD9;
+    case COM_PINS_HW_CONFIG_REGISTER = 0xDA;
     case SET_V_COM_H_DESELECT_LEVEL = 0xDB;
-
 }

@@ -24,8 +24,8 @@ no response-time commitment.
 
 ssd1306 is plain PHP. It writes SSD1306 commands and display data through the bus and pin
 transports `scrapyard-io/framework` hands it, and holds no native code of its own. What a PHP
-process may touch is decided below it: the adapter (`microscrap/scrapyard-linux` over ext-posi,
-`microscrap/scrapyard-usb` over ext-ftdi) and the operating system's permissions on the I2C, SPI,
+process may touch is decided below it: the adapter (`microscrap/scrapyard-linux` over ext-chardev and ext-gpiod,
+`microscrap/scrapyard-ftdi` over ext-ftdi) and the operating system's permissions on the I2C, SPI,
 GPIO or USB device. Grant those through device groups or udev rules scoped to the hardware, not by
 running PHP as root.
 

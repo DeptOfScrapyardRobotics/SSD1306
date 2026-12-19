@@ -3,6 +3,7 @@
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Transports;
 
 use GeneralPurposeIO\Contracts\Digital\DigitalOutTransport;
+use GeneralPurposeIO\Contracts\NutsAndBolts\Transaction;
 use GeneralPurposeIO\Contracts\SPI\SPITransport;
 
 /** 4-wire SPI: DC low for commands, high for display RAM bytes; RST pulses the chip's reset on boot. */
@@ -17,53 +18,43 @@ class SSD1306SPITransport extends SSD1306DataTransport
         parent::__construct($max_packet_size);
     }
 
-    protected function sendCommand(int $register, array $command_data = []): int
+    public function close(): void
     {
-        $this->dc->low();
-        $payload = [$register, ...$command_data];
-
-        return $this->checked(sprintf('command 0x%02X', $register), count($payload), $this->transport->write($payload));
+        $this->dc->close();
+        $this->rst->close();
     }
 
-    protected function sendData(array|string $data = []): void
+    protected function bus(): SPITransport
     {
-        $this->dc->high();
+        return $this->transport;
+    }
 
-        if (is_string($data)) {
-            foreach (str_split($data, $this->max_packet_size) as $chunk) {
-                $this->checked('data', strlen($chunk), $this->transport->write($chunk));
-            }
+    protected function frameCommands(Transaction $transaction, string $commands): void
+    {
+        $transaction->line($this->dc, false)->write($commands);
+    }
 
-            return;
-        }
+    protected function frameData(Transaction $transaction, array $parts): void
+    {
+        $transaction->line($this->dc, true);
 
-        foreach (array_chunk($data, $this->max_packet_size) as $chunk) {
-            $this->checked('data', count($chunk), $this->transport->write($chunk));
+        foreach ($parts as $part) {
+            is_string($part) ? $transaction->write($part) : $transaction->writeFrom(...$part);
         }
     }
 
     /** RES# low for at least 3 µs resets the chip; it is ready again once RES# is high. */
-    public function reset(): void
+    protected function frameReset(Transaction $transaction): void
     {
-        $this->rst->high();
-        usleep(3000);
-
-        $this->rst->low();
-        usleep(3000);
-
-        $this->rst->high();
-        usleep(3000);
+        $transaction
+            ->line($this->rst, true)->wait(3000)
+            ->line($this->rst, false)->wait(3000)
+            ->line($this->rst, true)->wait(3000);
     }
 
     /** SPI adapters split a long write into the bus's own message size. */
     protected function packetLimit(): int
     {
         return PHP_INT_MAX;
-    }
-
-    protected function closeMain(): void
-    {
-        $this->dc->close();
-        $this->rst->close();
     }
 }

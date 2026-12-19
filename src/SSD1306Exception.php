@@ -6,16 +6,6 @@ use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
 
 class SSD1306Exception extends CircuitException
 {
-    public static function transportMissingProtocol(): static
-    {
-        return new static("SSD1306 requires an SPI or an I2C capable connection.");
-    }
-
-    public static function missingDigitalPins(): static
-    {
-        return new static("SSD1306 requires SPI connections to enable DC and RST DigitalOutput pins.");
-    }
-
     public static function incompletePin(string $name): static
     {
         return new static("SSD1306 SPI needs its {$name} pin as driver, device and pin.");
@@ -36,9 +26,29 @@ class SSD1306Exception extends CircuitException
         return new static("SPI bus [{$device}] runs in mode {$mode}; the SSD1306 samples on the rising edge and needs mode 0 or 3.");
     }
 
-    public static function writeFailed(string $what, int $expected, int $written): static
+    public static function writeFailed(string $what): static
     {
-        return new static("SSD1306 {$what} write failed: {$written} of {$expected} bytes. Check the panel's power, wiring and address.");
+        return new static("SSD1306 {$what} write failed: the bus did not take it. Check the panel's power, wiring and address.");
+    }
+
+    public static function busCannotSend(string $bus, \Throwable $previous): static
+    {
+        return new static("SSD1306 cannot send this on its bus [{$bus}]: {$previous->getMessage()}", previous: $previous);
+    }
+
+    public static function wrongByteCount(int $expected, int $given): static
+    {
+        return new static("SSD1306 needs {$expected} bytes for its window (width × pages), and was given {$given}.");
+    }
+
+    public static function windowOutsidePanel(int $x, int $y, int $width, int $height): static
+    {
+        return new static("SSD1306 window {$width}×{$height} at ({$x}, {$y}) does not fit on the panel.");
+    }
+
+    public static function addressingModeNotRestored(string $mode, \Throwable $previous): static
+    {
+        return new static("SSD1306 could not put {$mode} back after a send; the chip may be left in horizontal addressing mode.", previous: $previous);
     }
 
     public static function invalidPacketSize(int $size, int $max): static
@@ -46,29 +56,12 @@ class SSD1306Exception extends CircuitException
         return new static("SSD1306 max_packet_size {$size} must be at least 1 and at most {$max} on this bus.");
     }
 
-    public static function invalidMux(int $ratio): static
+    /** @throws static when $value is outside $least to $most */
+    public static function ensureBetween(string $what, int $value, int $least, int $most): void
     {
-        return new static("invalid Multiplex Ratio - $ratio");
-    }
-
-    public static function invalidOffset(int $offset): static
-    {
-        return new static("invalid Display Offset - $offset");
-    }
-
-    public static function invalidStartLine(int $pos): static
-    {
-        return new static("invalid StartLine - {$pos}");
-    }
-
-    public static function invalidContrast(int $pos): static
-    {
-        return new static("invalid Contrast value - {$pos}");
-    }
-
-    public static function invalidAddressingMode(string $mode): static
-    {
-        return new static("invalid Addressing Mode - {$mode}");
+        if ($value < $least || $value > $most) {
+            throw new static("SSD1306 {$what} {$value} is outside {$least} to {$most}.");
+        }
     }
 
     public static function invalidProperty(string $name, string $class): static

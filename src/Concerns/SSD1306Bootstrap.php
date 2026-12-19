@@ -2,7 +2,6 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Concerns;
 
-use DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts\SSD1306DataClock;
 use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Exception;
 
 trait SSD1306Bootstrap
@@ -17,9 +16,8 @@ trait SSD1306Bootstrap
     public function __get(string $name): mixed
     {
         return match ($name) {
-            'display_on', 'display_offset', 'contrast', 'start_line', 'charge_pump', 'addressing_mode',
-            'map_line_0_to_line_127', 'reverse_line_scan_direction', 'com_pins_config', 'powered_by_host_device',
-            'v_com_h', 'fill_overlay_on', 'invert_display' => $this->config()->get($name),
+            'display_on', 'display_offset', 'contrast', 'start_line', 'supply', 'charge_pump', 'precharge', 'data_clock',
+            'addressing_mode', 'orientation', 'com_pins', 'v_com_h', 'fill_overlay_on', 'invert_display' => $this->config()->get($name),
             default => throw SSD1306Exception::invalidProperty($name, static::class),
         };
     }
@@ -30,49 +28,48 @@ trait SSD1306Bootstrap
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
-            'display_on' => $this->setDisplay((bool) $value),
-            'display_offset' => $this->setDisplayOffset((int) $value),
-            'contrast' => $this->setContrast((int) $value),
-            'start_line' => $this->setDisplayStartLine((int) $value),
-            'charge_pump' => $this->setChargePumpRegulator((bool) $value),
+            'display_on' => $this->setDisplay($value),
+            'display_offset' => $this->setDisplayOffset($value),
+            'contrast' => $this->setContrast($value),
+            'start_line' => $this->setDisplayStartLine($value),
+            'supply' => $this->setSupply($value),
+            'charge_pump' => $this->setChargePump($value),
+            'precharge' => $this->setPrecharge($value),
+            'data_clock' => $this->setDataClock($value),
             'addressing_mode' => $this->setMemoryAddressingMode($value),
-            'map_line_0_to_line_127' => $this->setSegmentRemap((bool) $value),
-            'reverse_line_scan_direction' => $this->setCOMOutputScanDirection((bool) $value),
-            'com_pins_config' => $this->setCOMPinsHardwareConfiguration($value),
-            'powered_by_host_device' => $this->setPrechargePeriod((bool) $value),
+            'orientation' => $this->setOrientation($value),
+            'com_pins' => $this->setCOMPins($value),
             'v_com_h' => $this->setVoltageCommonHigh($value),
-            'fill_overlay_on' => $this->setFillOverlay((bool) $value),
-            'invert_display' => $this->setInvertDisplay((bool) $value),
+            'fill_overlay_on' => $this->setFillOverlay($value),
+            'invert_display' => $this->setInvertDisplay($value),
             default => throw SSD1306Exception::invalidProperty($name, static::class),
         };
     }
 
+    /** The reset and the whole init sequence as one transaction. */
     protected function _boot(): void
     {
-        $this->transport()->maxPacketSize($this->config()->get('max_packet_size'));
+        $config = $this->config();
+        $this->transport()->maxPacketSize($config->get('max_packet_size'));
 
-        $this->deviceReset();
-        $this->displayOff();
-        $this->setDataClockOscillationFrequency(new SSD1306DataClock);
-        $this->setMultiplexRatio($this->config()->get('height') - 1);
-        $this->setDisplayOffset($this->config()->get('display_offset'));
-        $this->setDisplayStartLine($this->config()->get('start_line'));
-        $this->setChargePumpRegulator(true);
-        $this->setMemoryAddressingMode($this->config()->get('addressing_mode'));
-        $this->setSegmentRemap($this->config()->get('map_line_0_to_line_127'));
-        $this->setCOMOutputScanDirection($this->config()->get('reverse_line_scan_direction'));
-        $this->setCOMPinsHardwareConfiguration($this->config()->get('com_pins_config'));
-        $this->setContrast($this->config()->get('contrast'));
-        $this->setPrechargePeriod($this->config()->get('powered_by_host_device'));
-        $this->setVoltageCommonHigh($this->config()->get('v_com_h'));
-        $this->setFillOverlay(false);
-        $this->setInvertDisplay($this->config()->get('invert_display'));
-        $this->unsetScroll();
-        $this->displayOn();
-    }
-
-    protected function deviceReset(): void
-    {
-        $this->transport()->reset();
+        $this->transport()->batch(function () use ($config): void {
+            $this->transport()->reset();
+            $this->displayOff();
+            $this->setDataClock($config->get('data_clock'));
+            $this->setMultiplexRatio($config->get('height'));
+            $this->setDisplayOffset($config->get('display_offset'));
+            $this->setDisplayStartLine($config->get('start_line'));
+            $this->setChargePump($config->get('charge_pump'));
+            $this->setMemoryAddressingMode($config->get('addressing_mode'));
+            $this->setOrientation($config->get('orientation'));
+            $this->setCOMPins($config->get('com_pins'));
+            $this->setContrast($config->get('contrast'));
+            $this->setPrecharge($config->get('precharge'));
+            $this->setVoltageCommonHigh($config->get('v_com_h'));
+            $this->setFillOverlay(false);
+            $this->setInvertDisplay($config->get('invert_display'));
+            $this->unsetScroll();
+            $this->displayOn();
+        });
     }
 }

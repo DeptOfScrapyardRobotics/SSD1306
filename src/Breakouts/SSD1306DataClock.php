@@ -2,63 +2,38 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts;
 
+use DeptOfScrapyardRobotics\Displays\SSD1306\SSD1306Exception;
 use GeneralPurposeIO\IntegratedCircuits\DataRegister;
 
-
+/** Display clock, command 0xD5: bits 7-4 the oscillator frequency, bits 3-0 the divide ratio less one. */
 readonly class SSD1306DataClock extends DataRegister
 {
+    /**
+     * @param  int  $oscillator_frequency  0-15, faster as it rises; 8 after reset
+     * @param  int  $divide_ratio  1-16, oscillator clocks in one display clock
+     *
+     * @throws SSD1306Exception
+     */
     public function __construct(
-        public bool $OSC3 = true,
-        public bool $OSC2 = false,
-        public bool $OSC1 = false,
-        public bool $OSC0 = false,
-        public bool $DCLK3 = false,
-        public bool $DCLK2 = false,
-        public bool $DCLK1 = false,
-        public bool $DCLK0 = false
-    ) {}
+        public int $oscillator_frequency = 8,
+        public int $divide_ratio = 1,
+    ) {
+        SSD1306Exception::ensureBetween('oscillator frequency', $oscillator_frequency, 0, 15);
+        SSD1306Exception::ensureBetween('clock divide ratio', $divide_ratio, 1, 16);
+    }
 
     public function toBits(): string
     {
-        $bit7 = $this->OSC3 ? '1' : '0';
-        $bit6 = $this->OSC2 ? '1' : '0';
-        $bit5 = $this->OSC1 ? '1' : '0';
-        $bit4 = $this->OSC0 ? '1' : '0';
-        $bit3 = $this->DCLK3 ? '1' : '0';
-        $bit2 = $this->DCLK2 ? '1' : '0';
-        $bit1 = $this->DCLK1 ? '1' : '0';
-        $bit0 = $this->DCLK0 ? '1' : '0';
-
-        return "{$bit7}{$bit6}{$bit5}{$bit4}{$bit3}{$bit2}{$bit1}{$bit0}";
+        return sprintf('%04b%04b', $this->oscillator_frequency, $this->divide_ratio - 1);
     }
 
     public static function fromByte(int $byte): static
     {
-        $bits = byte2bits($byte);
-
-        return new static(
-            $bits[7],
-            $bits[6],
-            $bits[5],
-            $bits[4],
-            $bits[3],
-            $bits[2],
-            $bits[1],
-            $bits[0],
-        );
+        return new static($byte >> 4 & 0x0F, ($byte & 0x0F) + 1);
     }
 
     public static function none(): static
     {
-        return new static(
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-        );
+        return new static(0, 1);
     }
 }

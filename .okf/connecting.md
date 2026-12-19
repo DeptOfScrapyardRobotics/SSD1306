@@ -4,7 +4,7 @@ title: Connecting an SSD1306
 description: conjure() and the i2c() / spi() factories, sharing a bus, SPI mode and clock, DC and RST, building the transport by hand.
 tags: [i2c, spi, transport, dc, rst, conjure]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T21:10:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:00:00Z }
 sources:
   - id: factories
     resource: src/Concerns/ConjuresSSD1306.php
@@ -33,7 +33,7 @@ sources:
 
 - Bus from `gpio.i2c`: `device()` if app already connected it, else `connectTo()->register()`.
 - Address by SA0: `SAO_GROUNDED` 0x3C, `SAO_ENERGIZED` 0x3D.[^address]
-- Command write `[0x00, register, ...args]`; data write `[0x40, ...packet]`, packet ≤ `max_packet_size` (≤ 8191: gpio/i2c message cap 8192 minus control byte).[^i2c]
+- Commands `00` + every command in a row, data `40` + packet, one message each; packet ≤ `max_packet_size` (≤ 8191: gpio/i2c message cap 8192 minus control byte).[^i2c]
 
 # spi()
 
@@ -43,9 +43,9 @@ sources:
 - Bus not connected → opened mode 0 at `speed`. Already open → shared; mode 1 or 2 refused (chip shifts SDIN on rising SCLK edge; modes 0 and 3 both do).
 - `$spi->speed($speed)` on this chip select whatever bus clock.
 - `dc`, `rst` = `{driver, device, pin}` outputs from `gpio.digital`, opened after the bus: FT232H pins ride the SPI engine's context.[^conjure-tests]
-- Command: DC low, `[register, ...args]`. Data: DC high, packets of `max_packet_size`; SPI adapters split long writes themselves, so no upper bound. `reset()`: RST high → low → high, 3 ms each.[^spi]
+- DC low for commands, high for data, RST high → low → high with 3 ms waits, all segments of the transaction.[^spi]
 
-FT232H (`microscrap/scrapyard-usb`): `chip_select` 0–3 = D4–D7, 4–11 = C0–C7; DigitalIO pin 1 = D5, pin 2 = D6.
+FT232H (`microscrap/scrapyard-ftdi`): `chip_select` 0–3 = D4–D7, 4–11 = C0–C7; DigitalIO pin 1 = D5, pin 2 = D6.
 
 # By hand
 

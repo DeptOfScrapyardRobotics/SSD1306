@@ -2,8 +2,13 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306;
 
-use DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts\SSD1306COMPinsHWConfig;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts\SSD1306COMPins;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts\SSD1306DataClock;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts\SSD1306Precharge;
 use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306AddressingMode;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306COMPinLayout;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306Orientation;
+use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306Supply;
 use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306VoltageCommonHigh;
 use ReflectionMethod;
 use ReflectionParameter;
@@ -16,37 +21,58 @@ class SSD1306Configuration
 {
     protected bool $display_on = false;
 
-    protected bool $charge_pump = true;
-
     protected bool $fill_overlay_on = false;
 
-    protected SSD1306COMPinsHWConfig $com_pins_config;
+    protected bool $charge_pump;
+
+    protected SSD1306COMPins $com_pins;
+
+    protected int $display_offset;
+
+    protected SSD1306DataClock $data_clock;
+
+    protected SSD1306Precharge $precharge;
 
     /**
-     * @param  ?bool  $alternative_com_pins  0xDA bit 4. Null picks by height: alternative above 32 rows (128×64),
-     *                                       sequential at 32 rows or fewer (128×32, 96×16). The wrong one blanks or
-     *                                       doubles every other row.
+     * @param  ?SSD1306COMPinLayout  $com_pin_layout  null takes the size's usual one, as SSD1306Glass::forSize() does
+     * @param  ?bool  $com_left_right_remap  null takes the glass's
+     * @param  ?int  $display_offset  null takes the glass's
+     * @param  ?SSD1306DataClock  $data_clock  null is the clock the chip resets to
+     * @param  ?SSD1306Precharge  $precharge  null takes the one that suits $supply
+     *
+     * @throws SSD1306Exception for a value the chip has no place for
      */
     public function __construct(
         protected int $width = 128,
         protected int $height = 64,
         protected int $contrast = 191,
         protected int $start_line = 0,
-        protected int $display_offset = 0,
+        ?int $display_offset = null,
         protected int $max_packet_size = 1024,
         protected bool $invert_display = false,
-        protected bool $enable_com_lr_remap = false,
-        protected bool $powered_by_host_device = true,
-        protected bool $map_line_0_to_line_127 = false,
-        ?bool $alternative_com_pins = null,
-        protected bool $reverse_line_scan_direction = false,
-        protected SSD1306VoltageCommonHigh $v_com_h = SSD1306VoltageCommonHigh::LEVEL_077_ALT,
+        protected SSD1306Orientation $orientation = SSD1306Orientation::NORMAL,
+        ?SSD1306COMPinLayout $com_pin_layout = null,
+        ?bool $com_left_right_remap = null,
+        protected SSD1306Supply $supply = SSD1306Supply::CHARGE_PUMP,
+        ?SSD1306Precharge $precharge = null,
+        ?SSD1306DataClock $data_clock = null,
+        protected SSD1306VoltageCommonHigh $v_com_h = SSD1306VoltageCommonHigh::LEVEL_UNLISTED,
         protected SSD1306AddressingMode $addressing_mode = SSD1306AddressingMode::HORIZONTAL_ADDRESSING_MODE,
     ) {
-        $this->com_pins_config = new SSD1306COMPinsHWConfig(
-            $this->enable_com_lr_remap,
-            $alternative_com_pins ?? $this->height > 32,
-        );
+        SSD1306Exception::ensureBetween('contrast', $contrast, 0, 255);
+        SSD1306Exception::ensureBetween('start line', $start_line, 0, 63);
+
+        $usual = SSD1306Glass::forSize($width, $height);
+        $glass = new SSD1306Glass($width, $height, new SSD1306COMPins(
+            $com_pin_layout ?? $usual->com_pins->layout,
+            $com_left_right_remap ?? $usual->com_pins->left_right_remap,
+        ), $display_offset ?? $usual->display_offset);
+
+        $this->com_pins = $glass->com_pins;
+        $this->display_offset = $glass->display_offset;
+        $this->charge_pump = $supply->chargePump();
+        $this->precharge = $precharge ?? $supply->precharge();
+        $this->data_clock = $data_clock ?? new SSD1306DataClock;
     }
 
     /**
@@ -74,21 +100,15 @@ class SSD1306Configuration
 
     public function get(string $var): mixed
     {
-        if (isset($this->$var)) {
-            return $this->$var;
-        }
-
-        throw SSD1306Exception::invalidProperty($var, static::class);
+        return property_exists($this, $var) ? $this->$var : throw SSD1306Exception::invalidProperty($var, static::class);
     }
 
     public function set(string $var, mixed $value): void
     {
-        if (isset($this->$var)) {
-            $this->$var = $value;
-
-            return;
+        if (! property_exists($this, $var)) {
+            throw SSD1306Exception::invalidProperty($var, static::class);
         }
 
-        throw SSD1306Exception::invalidProperty($var, static::class);
+        $this->$var = $value;
     }
 }

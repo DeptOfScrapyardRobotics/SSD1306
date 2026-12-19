@@ -6,7 +6,7 @@ use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306I2CAddress;
 | conjure('ssd1306') builds the panel from default_config, or the config named.
 | A config is named after its protocol unless it carries 'protocol'. 'panel'
 | holds SSD1306Configuration's constructor arguments by name: width, height,
-| contrast, invert_display, alternative_com_pins, and the rest.
+| contrast, orientation, supply, invert_display, and the rest.
 */
 return [
     'default_config' => 'i2c',

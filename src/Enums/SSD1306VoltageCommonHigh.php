@@ -2,29 +2,16 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Enums;
 
+/** The voltage an unselected row rests at, as a share of VCC. */
 enum SSD1306VoltageCommonHigh: int
 {
-    /**
-     * VCOMH = ~0.65 x VCC
-     * Lower deselect voltage
-     */
-    case LEVEL_065 = 0x00;
+    case LEVEL_065 = 0;
 
-    /**
-     * VCOMH = ~0.77 x VCC (RESET default)
-     * Recommended for most displays
-     */
-    case LEVEL_077 = 0x20;
+    /** After reset. */
+    case LEVEL_077 = 2;
 
-    /**
-     * VCOMH = ~0.83 x VCC
-     * Higher deselect voltage
-     */
-    case LEVEL_083 = 0x30;
+    case LEVEL_083 = 3;
 
-    /**
-     * Alternative encoding for ~0.77 x VCC
-     * Common in example code
-     */
-    case LEVEL_077_ALT = 0x40;
+    /** Not in the datasheet's table. Common init sequences send it, and it is this package's default. */
+    case LEVEL_UNLISTED = 4;
 }

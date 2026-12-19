@@ -2,9 +2,11 @@
 
 namespace DeptOfScrapyardRobotics\Displays\SSD1306\Transports;
 
+use GeneralPurposeIO\Contracts\I2C\I2CMessageLimit;
 use GeneralPurposeIO\Contracts\I2C\I2CTransport;
+use GeneralPurposeIO\Contracts\NutsAndBolts\Transaction;
 
-/** Control byte 0x00 before commands, 0x40 before display RAM bytes. */
+/** A message starts with a control byte that says what the rest is: 0x00 for commands, 0x40 for display RAM bytes. */
 class SSD1306I2CTransport extends SSD1306DataTransport
 {
     public function __construct(
@@ -14,31 +16,45 @@ class SSD1306I2CTransport extends SSD1306DataTransport
         parent::__construct($max_packet_size);
     }
 
-    protected function sendCommand(int $register, array $command_data = []): int
-    {
-        $payload = [0x00, $register, ...$command_data];
+    public function close(): void {}
 
-        return $this->checked(sprintf('command 0x%02X', $register), count($payload), $this->transport->write($payload));
+    protected function bus(): I2CTransport
+    {
+        return $this->transport;
     }
 
-    protected function sendData(array|string $data = []): void
+    protected function frameCommands(Transaction $transaction, string $commands): void
     {
-        $bytes = is_string($data) ? array_values(unpack('C*', $data) ?: []) : array_values($data);
-
-        foreach (array_chunk($bytes, $this->max_packet_size) as $chunk) {
-            $packet = [0x40, ...$chunk];
-            $this->checked('data', count($packet), $this->transport->write($packet));
-        }
+        $this->message($transaction, "\x00".$commands);
     }
 
-    /** gpio/i2c takes 8192 bytes per message; the control byte rides in front of each packet. */
+    protected function frameData(Transaction $transaction, array $parts): void
+    {
+        is_string($parts[0])
+            ? $this->message($transaction, "\x40".$parts[0])
+            : $this->message($transaction, "\x40", $parts);
+    }
+
+    /** The bus has no reset line. */
+    protected function frameReset(Transaction $transaction): void {}
+
+    /** One I2C message less its control byte. */
     protected function packetLimit(): int
     {
-        return 8191;
+        return I2CMessageLimit::BYTES->value - 1;
     }
 
-    protected function closeMain(): void
+    /** @param  list<array{0: int, 1: int}>  $spans */
+    private function message(Transaction $transaction, string $bytes, array $spans = []): void
     {
-        //
+        if (! $transaction->isEmpty()) {
+            $transaction->release();
+        }
+
+        $transaction->write($bytes);
+
+        foreach ($spans as [$address, $length]) {
+            $transaction->writeFrom($address, $length);
+        }
     }
 }

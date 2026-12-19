@@ -4,6 +4,7 @@ namespace DeptOfScrapyardRobotics\Displays\SSD1306\Breakouts;
 
 use GeneralPurposeIO\IntegratedCircuits\DataRegister;
 
+/** Charge pump, command 0x8D: bit 2 turns it on, the rest is fixed at 0x10. */
 readonly class SSD1306ChargePump extends DataRegister
 {
     public function __construct(
@@ -12,26 +13,16 @@ readonly class SSD1306ChargePump extends DataRegister
 
     public function toBits(): string
     {
-        $bits76543 = '00010';
-        $bit2 = $this->enabled ? '1' : '0';
-        $bits10 = '00';
-
-        return "{$bits76543}{$bit2}{$bits10}";
+        return sprintf('00010%b00', $this->enabled);
     }
 
     public static function fromByte(int $byte): static
     {
-        $bits = byte2bits($byte);
-
-        return new static(
-            $bits[2],
-        );
+        return new static(($byte >> 2 & 1) === 1);
     }
 
     public static function none(): static
     {
-        return new static(
-            false,
-        );
+        return new static;
     }
 }

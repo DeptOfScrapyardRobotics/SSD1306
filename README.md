@@ -5,25 +5,24 @@
 
 Drive SSD1306 monochrome OLED displays from PHP over I2C or SPI, using the ScrapyardIO GPIO framework.
 
-`dept-of-scrapyard-robotics/ssd1306` boots the panel with the datasheet init sequence and writes frames into its display RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, which is what a Surface framebuffer produces. Contrast, inversion, addressing mode, scan direction and the other chip settings are typed properties.
+`dept-of-scrapyard-robotics/ssd1306` boots the panel with the datasheet init sequence and writes frames into its display RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `layout()` says, as a list or straight from memory. Contrast, orientation, inversion and the other chip settings are typed properties.
 
 ```
-ext-posi / ext-ftdi            1:1 system and libftdi calls
-  → microscrap/*               libgpiod, i2c-dev, spidev, termios, libmpsse in PHP
-    → microscrap/scrapyard-*   adapters: the `native` and `usb` drivers
-      → scrapyard-io/framework protocol managers, transports, the circuit catalog
-        → dept-of-scrapyard-robotics/ssd1306   ← this package
+ext-chardev, ext-gpiod / ext-ftdi      1:1 kernel, libgpiod and libftdi calls
+  → microscrap/scrapyard-linux | -ftdi   the `native` and `ftdi` drivers
+    → scrapyard-io/framework             protocol managers, transactions, the circuit catalog
+      → dept-of-scrapyard-robotics/ssd1306   ← this package
 ```
 
 ## Requirements
 
-- PHP 8.4 or newer
-- A Venusian 0.10 application with the `scrapyard-io/framework` 0.10 components (`gpio/i2c`, `gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
-- `venusian-surface/contracts` 0.10, for the `FormatSpec` the panel describes its bytes with
+- PHP 8.4, 8.5 or 8.6, thread-safe or not (8.4.27 or 8.5.12 at least, the framework's floor)
+- A Venusian 0.12 application with the `scrapyard-io/framework` 0.12 components (`gpio/i2c`, `gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
 - An adapter for your hardware:
-  - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board: `i2c-dev`, `spidev` and `libgpiod`, needs `ext-posi`
-  - `microscrap/scrapyard-usb` (driver `usb`) for FTDI MPSSE boards such as the FT232H, needs `ext-ftdi`
-- `venusian-surface/framebuffers` 0.10 if you want Surface to pack your frames
+  - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board
+  - `microscrap/scrapyard-ftdi` (driver `ftdi`) for FTDI boards such as the FT232H
+
+No graphics package is needed.
 
 ## Installation
 
@@ -59,27 +58,25 @@ return [
 ```
 
 ```php
-use Surface\Framebuffers\Native\NativeFramebufferDriver;
-
 $panel = app('circuit')->conjure('ssd1306');   // connected, reset and booted
 
-$spec = $panel->formatSpec();
-$fb = (new NativeFramebufferDriver)->full($spec, $panel->width(), $panel->height());
+$width = $panel->width();
+$pages = $panel->height() >> 3;
+$frame = array_fill(0, $width * $pages, 0x00);
 
-for ($x = 0; $x < $panel->width(); $x++) {      // a border
-    $fb->setPixel($x, 0, 1);
-    $fb->setPixel($x, $panel->height() - 1, 1);
+for ($x = 0; $x < $width; $x++) {               // a border: top row, bottom row
+    $frame[$x] |= 0x01;
+    $frame[($pages - 1) * $width + $x] |= 0x80;
 }
-for ($y = 0; $y < $panel->height(); $y++) {
-    $fb->setPixel(0, $y, 1);
-    $fb->setPixel($panel->width() - 1, $y, 1);
+for ($page = 0; $page < $pages; $page++) {      // left and right columns
+    $frame[$page * $width] = 0xFF;
+    $frame[$page * $width + $width - 1] = 0xFF;
 }
-$fb->setSegment(2, 2, 8, 8, 1);                 // a solid square in the corner
 
-$panel->transmit(0, 0, $fb->flush($spec, true));
+$panel->transmit(0, 0, $frame);
 ```
 
-On a Raspberry Pi 5 that boots in about 8 ms and sends a full frame in about 29 ms.
+On a Raspberry Pi 5 that boots in about 7 ms and sends a full frame in about 28 ms.
 
 ## Connecting
 
@@ -107,12 +104,12 @@ return [
     'default_config' => 'spi',
     'configs' => [
         'spi' => [
-            'driver' => 'usb',
+            'driver' => 'ftdi',
             'device' => 'ft232h',
             'chip_select' => 0,
             'speed' => 10_000_000,
-            'dc' => ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 1],
-            'rst' => ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 2],
+            'dc' => ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 1],
+            'rst' => ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 2],
             'panel' => ['width' => 128, 'height' => 64],
         ],
     ],
@@ -121,16 +118,14 @@ return [
 
 ```php
 $panel = SSD1306::spi(
-    'usb', 'ft232h',
-    dc: ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 1],
-    rst: ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 2],
+    'ftdi', 'ft232h',
+    dc: ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 1],
+    rst: ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 2],
     chip_select: 0,
 );
 ```
 
 The chip clocks data in on the rising edge of SCLK at up to 10 MHz. `spi()` opens an unconnected bus in mode 0 and sets this chip select's clock to `speed` whatever the bus runs at. It refuses a speed above 10 MHz before touching the bus, and refuses a bus your app already opened in mode 1 or 2. Mode 3 also samples on the rising edge, so a mode 3 bus is shared. DC and RST are opened after the bus, so on an FT232H they ride the same USB context as its SPI engine. The FT232H's `chip_select` numbers are its GPIO pins: 0–3 are D4–D7, 4–11 are C0–C7.
-
-On the FT232H at 10 MHz the panel boots in about 95 ms, most of it the RST pulse, and sends a full frame in 6–9 ms.
 
 ### Building the transport yourself
 
@@ -148,32 +143,36 @@ $panel = new SSD1306(new SSD1306I2CTransport($slave), new SSD1306Configuration(h
 
 ## Drawing
 
-`formatSpec()` returns `MONO_VERTICAL_PAGE`, one bit per pixel, least significant bit first, pages running vertically. Each byte is one column of one 8-row page, bit 0 at the top. The bytes run page by page and, within a page, column by column, so a 128×64 frame is 1024 bytes. The spec is the same in every addressing mode.
+`layout()` returns `PanelLayout::MONO_PAGES`: one bit per pixel, each byte one column of one 8-row page, bit 0 at the top. The bytes run page by page and, within a page, column by column, so a 128×64 frame is 1024 bytes. The layout is the same in every addressing mode.
 
 `transmit($x, $y, $bytes, $width, $height)` writes those bytes into the rectangle at `($x, $y)`. Leave `$width` and `$height` off for the whole panel. The panel is window-addressable, so a region write leaves the rest of the screen alone:
 
 ```php
-use Surface\Contracts\Framebuffers\Region;
-
-$fb->setSegment(48, 24, 32, 16, 1);
-$region = new Region(48, 24, 32, 16);
-
-$panel->transmit($region->x, $region->y, $fb->flushRegion($region, $spec, true), $region->width, $region->height);
+$panel->transmit(48, 24, array_fill(0, 32 * 2, 0xFF), 32, 16);   // a solid 32×16 block: two pages of 32 columns
 ```
 
-`y` and `height` cover whole 8-row pages. A 32×16 region takes about 2.5 ms on the Pi's I2C bus.
+`y` and `height` cover whole 8-row pages. The bytes must number exactly width × the pages the window touches, and the window must fit on the panel; anything else is refused before a byte goes out. A 32×16 region takes about 2 ms on the Pi's I2C bus.
 
-Frames go out in packets of `max_packet_size` bytes (1024 by default). On I2C a packet can be up to 8191 bytes, the bus's 8192-byte message less the control byte. SPI adapters split long writes themselves, so SPI has no upper bound.
+The window and its bytes go out as one transaction. Data is cut into packets of `max_packet_size` bytes (1024 by default). On I2C a packet can be up to 8191 bytes, the bus's 8192-byte message less the control byte. SPI has no upper bound.
+
+### From memory
+
+`transmitFrom($x, $y, $spans, $width, $height)` takes the same bytes, already in memory in this process, as `[address, length]` spans. No PHP string or array holds them. A bus that cannot send from memory is refused with `busCannotSend()` before anything goes out. The memory must stay valid until the call returns.
+
+```php
+// $address holds a 1024-byte frame
+$panel->transmitFrom(0, 0, [[$address, 1024]]);
+```
 
 ### Addressing modes
 
-The panel takes the same bytes in horizontal, vertical and page addressing. In vertical mode it reorders them column by column before sending. In page mode it positions and sends each page on its own, because the chip ignores the column/page window in that mode.
+The panel takes the same bytes in horizontal, vertical and page addressing. They are in horizontal order, so in the other two modes the chip is switched to horizontal for the send and put back at its end, also when the bus stops partway. If it cannot be put back, `addressingModeNotRestored()` says so.
 
 ```php
 use DeptOfScrapyardRobotics\Displays\SSD1306\Enums\SSD1306AddressingMode;
 
 $panel->addressing_mode = SSD1306AddressingMode::PAGE_ADDRESSING_MODE;
-$panel->transmit(0, 0, $fb->flush($spec, true));   // same picture
+$panel->transmit(0, 0, $frame);   // same picture
 ```
 
 ## Settings
@@ -191,18 +190,41 @@ $panel->display_on = true;
 | Property | Values | Command |
 |---|---|---|
 | `display_on` | bool | AF / AE |
-| `display_offset` | 0–63 | D3 |
+| `orientation` | `SSD1306Orientation` | A0–A1, C0 / C8 |
 | `contrast` | 0–255 | 81 |
-| `start_line` | 0–63 | 40–7F |
-| `charge_pump` | bool | 8D 14 / 8D 10 |
-| `addressing_mode` | `SSD1306AddressingMode` | 20 |
-| `map_line_0_to_line_127` | bool, segment remap | A1 / A0 |
-| `reverse_line_scan_direction` | bool, COM scan direction | C8 / C0 |
-| `com_pins_config` | `SSD1306COMPinsHWConfig` | DA |
-| `powered_by_host_device` | bool, pre-charge period | D9 F1 / D9 22 |
-| `v_com_h` | `SSD1306VoltageCommonHigh` | DB |
-| `fill_overlay_on` | bool, light every pixel | A5 / A4 |
 | `invert_display` | bool | A7 / A6 |
+| `fill_overlay_on` | bool, light every pixel | A5 / A4 |
+| `start_line` | 0–63 | 40–7F |
+| `display_offset` | 0–63 | D3 |
+| `addressing_mode` | `SSD1306AddressingMode` | 20 |
+| `supply` | `SSD1306Supply`: sets the charge pump and pre-charge together | 8D, D9 |
+| `charge_pump` | bool | 8D |
+| `precharge` | `SSD1306Precharge`: discharge and charge clocks | D9 |
+| `data_clock` | `SSD1306DataClock`: oscillator frequency and divide ratio | D5 |
+| `com_pins` | `SSD1306COMPins`: pin layout and left/right remap | DA |
+| `v_com_h` | `SSD1306VoltageCommonHigh` | DB |
+
+### Orientation
+
+`SSD1306Orientation` is the four ways the pixels can scan: `NORMAL`, `MIRRORED_LEFT_RIGHT`, `MIRRORED_TOP_BOTTOM` and `ROTATED_180`. `NORMAL` is the chip's own order after reset; which one reads upright depends on how the glass sits on its board.
+
+```php
+$panel->orientation = SSD1306Orientation::ROTATED_180;
+$panel->transmit(0, 0, $frame);
+```
+
+Send the frame again after a left/right change: the chip turns columns only for bytes written from then on. `setSegmentRemap()` and `setCOMScanReversed()` reach the two registers one at a time.
+
+### Several settings at once
+
+Everything inside `batch()` goes out as one transaction:
+
+```php
+$panel->transport()->batch(function () use ($panel) {
+    $panel->contrast = 0x20;
+    $panel->invert_display = true;
+});
+```
 
 Out-of-range values throw before anything is written. `setDisplay(bool)`, `setContrast()` and the other setter methods behind these properties are public too.
 
@@ -213,24 +235,25 @@ A config entry's `panel` array, or `new SSD1306Configuration(...)`, sets the geo
 | Key | Default |
 |---|---|
 | `width` / `height` | 128 / 64 |
+| `orientation` | `NORMAL` |
 | `contrast` | 191 |
-| `start_line` / `display_offset` | 0 / 0 |
-| `max_packet_size` | 1024 |
 | `invert_display` | false |
-| `enable_com_lr_remap` | false |
-| `alternative_com_pins` | picked by height |
-| `map_line_0_to_line_127` / `reverse_line_scan_direction` | false / false |
-| `powered_by_host_device` | true |
-| `v_com_h` | `LEVEL_077_ALT` |
+| `start_line` | 0 |
+| `supply` | `CHARGE_PUMP`; `EXTERNAL_VCC` for a panel fed 7–15 V |
 | `addressing_mode` | `HORIZONTAL_ADDRESSING_MODE` |
+| `max_packet_size` | 1024 |
+| `com_pin_layout`, `com_left_right_remap`, `display_offset` | from the glass |
+| `precharge` | from `supply` |
+| `data_clock` | the chip's reset value |
+| `v_com_h` | `LEVEL_UNLISTED` (0x40), what common init sequences send |
 
-`alternative_com_pins` is bit 4 of the COM pins command. Panels taller than 32 rows (128×64) wire their COM pins in the alternative layout and shorter ones (128×32, 96×16) in the sequential layout, so the default follows `height`. Set it yourself for a panel that differs. With the wrong layout every other row is blank or doubled. An unknown `panel` key throws, naming the key.
+The size picks how the glass is wired (`SSD1306Glass::forSize()`). Panels taller than 32 rows (128×64) use the alternative COM pin layout and shorter ones (128×32, 96×16) the sequential one. Set `com_pin_layout` for a panel that differs; with the wrong one every other row is blank or doubled. An unknown `panel` key throws, naming the key.
 
 ## Errors
 
 Everything throws `SSD1306Exception`, which descends from `GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException`.
 
-Every write to the panel is checked. A write the bus refuses or cuts short throws `writeFailed`. An I2C panel that is missing, unpowered or at another address doesn't acknowledge, so `conjure()` throws on the first boot command instead of returning a panel that shows nothing. SPI has no acknowledge, so a missing SPI panel can't be detected from the bus.
+Every transaction is checked. A part the bus refuses throws `writeFailed`, naming it. An I2C panel that is missing, unpowered or at another address doesn't acknowledge, so `conjure()` throws instead of returning a panel that shows nothing. SPI has no acknowledge, so a missing SPI panel can't be detected from the bus.
 
 | Factory | When |
 |---|---|
@@ -238,13 +261,14 @@ Every write to the panel is checked. A write the bus refuses or cuts short throw
 | `spiClockOutOfRange` | `speed` outside 1 Hz – 10 MHz |
 | `wrongSpiMode` | the SPI bus is already open in mode 1 or 2 |
 | `incompletePin` | a `dc` or `rst` config is missing `driver`, `device` or `pin` |
-| `writeFailed` | the bus wrote fewer bytes than asked |
+| `writeFailed` | the bus did not take a part of what was sent |
+| `busCannotSend` | the bus cannot perform it at all, such as a send from memory; nothing was sent |
+| `windowOutsidePanel`, `wrongByteCount` | a transmit's window is off the panel, or its bytes do not fill it |
+| `addressingModeNotRestored` | the bus failed partway and the mode could not be put back |
 | `invalidPacketSize` | `max_packet_size` below 1, or above 8191 on I2C |
-| `invalidMux` | `height` outside 17–64 |
-| `invalidOffset`, `invalidStartLine` | outside 0–63 |
-| `invalidContrast` | outside 0–255 |
-| `invalidAddressingMode` | `SSD1306AddressingMode::INVALID` |
 | `invalidProperty` | an unknown property, configuration key or `panel` key |
+
+A number outside its register's range throws, naming the setting and the range.
 
 ## Closing
 
@@ -260,7 +284,7 @@ On SPI this releases the DC and RST pins. The bus connection belongs to its driv
 |---|---|---|
 | `default_config` | `'i2c'` | which entry under `configs` `conjure()` uses |
 | `configs.<name>.protocol` | the entry's name | `i2c` or `spi`, so an app can keep `left` and `right` panels |
-| `configs.i2c.driver` | `'none'` | I2C adapter: `native` or `usb` |
+| `configs.i2c.driver` | `'none'` | I2C adapter: `native` or `ftdi` |
 | `configs.i2c.device` | `''` | bus number, or `ft232h` |
 | `configs.i2c.slave` | `0x3C` | panel address |
 | `configs.spi.driver` | `'none'` | SPI adapter |
@@ -271,23 +295,21 @@ On SPI this releases the DC and RST pins. The bus connection belongs to its driv
 | `configs.*.panel` | 128 × 64 | `SSD1306Configuration` arguments by name |
 | `configs.*.boot_now` | `true` | boot during `conjure()` |
 
-## Upgrading from 0.8
+## Upgrading from 0.11.0
 
-| 0.8 | 0.10 |
+| 0.11.0 | 0.12 |
 |---|---|
-| `scrapyard-io/framework` 0.8 components, `surface/contracts` | the 0.10 components, `venusian-surface/contracts` |
-| `I2C::driver(...)`, `SPI::driver(...)`, `DigitalIO::driver(...)` | `app('circuit')->conjure()`, the `i2c()` / `spi()` factories, or `app('gpio.i2c')->driver(...)` |
-| the package merged config but never read it | `conjure()` builds the panel from it |
-| `SSD1306` implemented Surface's `FormatSpecification` | Surface 0.10 has no such interface; `formatSpec()` is unchanged |
-| failed writes returned `-1` and boot carried on | failed writes throw `writeFailed` |
-| `sequential_com_pin_config: true` (which set the alternative layout) | `alternative_com_pins`, picked by height when left out |
-| `$panel->offset` | `$panel->display_offset` |
-| `toggle_fill_overlay` (write) / `fill_overlay_on` (read) | `fill_overlay_on` |
-| `charge_pump_regulator` / `charge_pump` | `charge_pump` |
-| `segment_remap` / `flip_line_0_and_127` | `map_line_0_to_line_127` |
-| `reverse_com_scan_dir` / `flip_line_scan_dir` | `reverse_line_scan_direction` |
-| `com_pins_hw_config` / `com_pins_config` | `com_pins_config` |
-| `start_line` read-only, `invert_display` write-only | both read and write |
+| `formatSpec()`, the `venusian-surface/*` requirements | `layout()`, which returns `PanelLayout::MONO_PAGES` |
+| `map_line_0_to_line_127`, `reverse_line_scan_direction` | `orientation` |
+| `alternative_com_pins` | `com_pin_layout` |
+| `enable_com_lr_remap` | `com_left_right_remap` |
+| `com_pins_config`, `SSD1306COMPinsHWConfig` | `com_pins`, `SSD1306COMPins` |
+| `powered_by_host_device: true` / `false` | `supply: CHARGE_PUMP` / `EXTERNAL_VCC`, which also sets the charge pump |
+| `SSD1306DataClock`'s eight bools | `oscillator_frequency` and `divide_ratio` |
+| `SSD1306VoltageCommonHigh::LEVEL_077_ALT` | `LEVEL_UNLISTED` |
+| `setMultiplexRatio()` took the rows less one and refused a 16-row panel | it takes the rows, 16–64 |
+| `transmit()` sent a list of any length | the list must fill its window |
+| driver `usb` | driver `ftdi` |
 
 ## Testing
 
@@ -296,7 +318,7 @@ composer install
 vendor/bin/pest
 ```
 
-The suite runs against recording fake buses and pins, so it needs no hardware. The panel was also checked on hardware for this release, with someone watching it: an SSD1306 on a Raspberry Pi 5's I2C bus and one on an FT232H's SPI. Both showed the same picture in all three addressing modes, a region write, contrast, inversion and display off and on.
+The suite runs against recording fake buses and pins, so it needs no hardware.
 
 ## Security
 

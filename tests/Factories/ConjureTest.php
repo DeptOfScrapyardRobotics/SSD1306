@@ -47,8 +47,8 @@ it('conjures a booted panel over I2C from config, connecting the bus', function 
         ->and($panel->height())->toBe(32)
         ->and($panel->transport())->toBeInstanceOf(SSD1306I2CTransport::class)
         ->and($bench['i2c']->opened)->toBe([1])
-        ->and($slave->writes[0])->toBe([0x00, 0xAE])
-        ->and($slave->writes[2])->toBe([0x00, 0xA8, 0x1F]);
+        ->and($slave->writes)->toHaveCount(1)
+        ->and(array_slice($slave->writes[0], 0, 6))->toBe([0x00, 0xAE, 0xD5, 0x80, 0xA8, 0x1F]);
 });
 
 it('shares an I2C bus the app already connected', function (): void {
@@ -76,7 +76,8 @@ it('conjures a panel over SPI: bus in mode 0 at 10 MHz, then DC and RST on the s
         ->and($bench['digital']->opened)->toBe(['ft232h'])
         ->and($rst->levels)->toBe([true, false, true])
         ->and($dc->levels[0])->toBeFalse()
-        ->and($slave->writes[0])->toBe(['raw', [0xAE]]);
+        ->and($slave->writes)->toHaveCount(1)
+        ->and($slave->writes[0][1][0])->toBe(0xAE);
 });
 
 it('clocks its chip select at the configured speed', function (): void {

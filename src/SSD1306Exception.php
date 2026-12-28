@@ -36,6 +36,16 @@ class SSD1306Exception extends CircuitException
         return new static("SSD1306 cannot send this on its bus [{$bus}]: {$previous->getMessage()}", previous: $previous);
     }
 
+    public static function busCannotOffload(string $bus): static
+    {
+        return new static("SSD1306 cannot send off the calling thread on its bus [{$bus}]: only its I2C connection queues its sends for a worker.");
+    }
+
+    public static function offloadInsideBatch(): static
+    {
+        return new static('SSD1306 cannot send off the calling thread from inside a batch: the batch runs on the calling thread.');
+    }
+
     public static function wrongByteCount(int $expected, int $given): static
     {
         return new static("SSD1306 needs {$expected} bytes for its window (width × pages), and was given {$given}.");

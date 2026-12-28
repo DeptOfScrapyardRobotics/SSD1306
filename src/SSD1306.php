@@ -11,16 +11,17 @@ use DeptOfScrapyardRobotics\Displays\SSD1306\Transports\SSD1306DataTransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\PanelLayout;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\StatesLayout;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsOffThread;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\WindowAddressable;
 use GeneralPurposeIO\IntegratedCircuits\Bootable;
 use Throwable;
+use Voyager\Contracts\IOPools\Promise;
 
 /**
  * A monochrome OLED of up to 128×64 pixels. It takes its pixels as layout() says, one bit each, eight rows to a byte;
  * conjure('ssd1306') or the i2c() / spi() factories build a wired, booted panel from config.
  */
-class SSD1306 extends Bootable implements StatesLayout, Switchable, TransmitsFromMemory, WindowAddressable
+class SSD1306 extends Bootable implements StatesLayout, Switchable, TransmitsOffThread, WindowAddressable
 {
     use ConjuresSSD1306;
     use SSD1306Bootstrap;
@@ -72,6 +73,49 @@ class SSD1306 extends Bootable implements StatesLayout, Switchable, TransmitsFro
         $this->sendWindow($origin_x, $origin_y, $frame_width, $frame_height, array_sum(array_column($spans, 1)), fn () => $this->transport->dataFrom($spans));
     }
 
+    /** On I2C the bus queues the send for a worker; on SPI the data/command line is the calling thread's to drive. */
+    public function transmitsOffThread(): bool
+    {
+        return $this->transport->offloads();
+    }
+
+    /**
+     * transmitFrom(), queued on the bus and carried out off the calling thread. The promise settles with null once
+     * the panel has the bytes, and rejects with the SSD1306Exception transmitFrom() would have thrown from the bus.
+     * The memory must stay valid until the promise settles.
+     *
+     * @param  list<array{0: int, 1: int}>  $spans
+     * @return Promise<null>
+     *
+     * @throws SSD1306Exception when the window or the byte count is wrong, or the panel's bus cannot, before anything is queued
+     */
+    public function transmitFromOffThread(int $origin_x, int $origin_y, array $spans, ?int $frame_width = null, ?int $frame_height = null): Promise
+    {
+        [$width, $height] = $this->window($origin_x, $origin_y, $frame_width, $frame_height, array_sum(array_column($spans, 1)));
+        $mode = $this->getAddressingMode();
+        $horizontal = $mode === SSD1306AddressingMode::HORIZONTAL_ADDRESSING_MODE;
+
+        $sent = $this->transport->offloaded(function () use ($origin_x, $origin_y, $width, $height, $spans, $mode, $horizontal): void {
+            if (! $horizontal) {
+                $this->sendCommand(SSD1306OpCode::ADDRESS_MODE_REGISTER, [SSD1306AddressingMode::HORIZONTAL_ADDRESSING_MODE->value]);
+            }
+
+            $this->setAddressWindow($origin_x, $origin_y, $width, $height);
+            $this->transport->dataFrom($spans);
+
+            if (! $horizontal) {
+                $this->sendCommand(SSD1306OpCode::ADDRESS_MODE_REGISTER, [$mode->value]);
+            }
+        });
+
+        // The send stopped partway, perhaps before its last command: the mode is sent again on its own, in its turn.
+        return $horizontal ? $sent : $sent->error(function (Throwable $failure) use ($mode): never {
+            $this->restore($mode, $failure);
+
+            throw $failure;
+        });
+    }
+
     public function transport(): SSD1306DataTransport
     {
         return $this->transport;
@@ -96,19 +140,7 @@ class SSD1306 extends Bootable implements StatesLayout, Switchable, TransmitsFro
      */
     private function sendWindow(int $x, int $y, ?int $width, ?int $height, int $given, Closure $send): void
     {
-        $width ??= $this->width();
-        $height ??= $this->height();
-
-        if ($x < 0 || $y < 0 || $width < 1 || $height < 1 || $x + $width > $this->width() || $y + $height > $this->height()) {
-            throw SSD1306Exception::windowOutsidePanel($x, $y, $width, $height);
-        }
-
-        $expected = $width * (($y + $height - 1 >> 3) - ($y >> 3) + 1);
-
-        if ($given !== $expected) {
-            throw SSD1306Exception::wrongByteCount($expected, $given);
-        }
-
+        [$width, $height] = $this->window($x, $y, $width, $height, $given);
         $mode = $this->getAddressingMode();
 
         if ($mode === SSD1306AddressingMode::HORIZONTAL_ADDRESSING_MODE) {
@@ -132,6 +164,31 @@ class SSD1306 extends Bootable implements StatesLayout, Switchable, TransmitsFro
 
             throw $failure;
         }
+    }
+
+    /**
+     * The rectangle a send fills, checked against the panel and the bytes given for it.
+     *
+     * @return array{0: int, 1: int} its width and height
+     *
+     * @throws SSD1306Exception when it does not fit the panel, or the byte count is not width times its pages
+     */
+    private function window(int $x, int $y, ?int $width, ?int $height, int $given): array
+    {
+        $width ??= $this->width();
+        $height ??= $this->height();
+
+        if ($x < 0 || $y < 0 || $width < 1 || $height < 1 || $x + $width > $this->width() || $y + $height > $this->height()) {
+            throw SSD1306Exception::windowOutsidePanel($x, $y, $width, $height);
+        }
+
+        $expected = $width * (($y + $height - 1 >> 3) - ($y >> 3) + 1);
+
+        if ($given !== $expected) {
+            throw SSD1306Exception::wrongByteCount($expected, $given);
+        }
+
+        return [$width, $height];
     }
 
     /** The send stopped partway, perhaps before its last command: send the mode again on its own. */

@@ -8,11 +8,15 @@ use GeneralPurposeIO\Contracts\Core\GPIOLevelException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DataCommander;
 use GeneralPurposeIO\Contracts\NutsAndBolts\GPIOTransport;
 use GeneralPurposeIO\Contracts\NutsAndBolts\Transaction;
+use GeneralPurposeIO\Contracts\NutsAndBolts\TransactionOutcome;
 use GeneralPurposeIO\NutsAndBolts\TransactionRunner;
+use Throwable;
+use Voyager\Contracts\IOPools\Promise;
 
 /**
  * Commands and display RAM bytes to the panel, recorded into a transaction and run on the bus. Each call outside
- * batch() is a transaction of its own. Every one is checked: what the bus refuses (a NACK, a bus error) throws, so a
+ * batch() is a transaction of its own. offloaded() records one the same way and has a worker run it, on a bus that
+ * queues jobs. Every one is checked: what the bus refuses (a NACK, a bus error) throws, so a
  * missing or unpowered I2C panel fails boot instead of booting silently.
  */
 abstract class SSD1306DataTransport implements DataCommander
@@ -69,6 +73,49 @@ abstract class SSD1306DataTransport implements DataCommander
             return;
         }
 
+        [$transaction, $names] = $this->recorded($body);
+        $this->run($transaction, $names);
+    }
+
+    /** Whether this bus can carry a transaction out off the calling thread. */
+    public function offloads(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Everything sent inside $body as one transaction, queued on the bus and carried out off the calling thread.
+     * The promise settles with null when it has run, and rejects with the SSD1306Exception batch() would have
+     * thrown. Memory the transaction names must stay valid until the promise settles.
+     *
+     * @param  Closure(): void  $body
+     * @return Promise<null>
+     *
+     * @throws SSD1306Exception when this bus cannot, or when called inside a batch
+     */
+    public function offloaded(Closure $body): Promise
+    {
+        if (! $this->offloads()) {
+            throw SSD1306Exception::busCannotOffload($this->bus()::class);
+        }
+
+        if (! is_null($this->transaction)) {
+            throw SSD1306Exception::offloadInsideBatch();
+        }
+
+        [$transaction, $names] = $this->recorded($body);
+
+        return $this->runOffThread($transaction, $names);
+    }
+
+    /**
+     * Records what $body sends as a transaction, and runs none of it.
+     *
+     * @param  Closure(): void  $body
+     * @return array{0: Transaction, 1: array<int, string>} the transaction, and what each part of it is
+     */
+    private function recorded(Closure $body): array
+    {
         $transaction = $this->transaction = new Transaction;
 
         try {
@@ -82,7 +129,7 @@ abstract class SSD1306DataTransport implements DataCommander
             $this->names = [];
         }
 
-        $this->run($transaction, $names);
+        return [$transaction, $names];
     }
 
     /** @return int the bytes recorded or sent: the command and its data */
@@ -188,6 +235,16 @@ abstract class SSD1306DataTransport implements DataCommander
         $this->opcodes = [];
     }
 
+    /**
+     * Queues the transaction on the bus as a job for a worker. A subclass whose bus has via() overrides this.
+     *
+     * @return Promise<TransactionOutcome>
+     */
+    protected function queue(Transaction $transaction): Promise
+    {
+        throw SSD1306Exception::busCannotOffload($this->bus()::class);
+    }
+
     /** @param  array<int, string>  $names */
     private function run(Transaction $transaction, array $names): void
     {
@@ -201,6 +258,34 @@ abstract class SSD1306DataTransport implements DataCommander
             throw SSD1306Exception::busCannotSend($this->bus()::class, $refusal);
         }
 
+        $this->ensureCompleted($outcome, $names);
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     * @return Promise<null>
+     */
+    private function runOffThread(Transaction $transaction, array $names): Promise
+    {
+        $bus = $this->bus()::class;
+
+        return $this->queue($transaction)->then(
+            function (TransactionOutcome $outcome) use ($names): null {
+                $this->ensureCompleted($outcome, $names);
+
+                return null;
+            },
+            fn (Throwable $refusal) => throw ($refusal instanceof GPIOLevelException ? SSD1306Exception::busCannotSend($bus, $refusal) : $refusal),
+        );
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     *
+     * @throws SSD1306Exception naming the part of the transaction the bus stopped at
+     */
+    private function ensureCompleted(TransactionOutcome $outcome, array $names): void
+    {
         if (! $outcome->completed) {
             $before = array_filter($names, fn (int $at): bool => $at <= $outcome->failed_at, ARRAY_FILTER_USE_KEY);
 

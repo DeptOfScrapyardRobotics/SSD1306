@@ -1,5 +1,10 @@
 # dept-of-scrapyard-robotics/ssd1306 Update Log
 
+## 2026-12-27
+* **Version**: 0.12.1 in the manifest. A patch on the 0.12 line: `dev-main` stays `0.12.x-dev`. It carries the entry below, `transmitFromOffThread()`. Every `gpio/*` constraint, required, dev and suggested, is `^0.12.3`, the scrapyard-io/framework release that carries `TransmitsOffThread`; every `venusian-voyager/*` constraint is `^0.12.1`. The `microscrap/*` suggestions stay `^0.12.0`, their newest release.
+* **Addition**: [drawing](/drawing.md) — `SSD1306 implements TransmitsOffThread`: `transmitFromOffThread()` records a window and its bytes as one transaction and queues it through the bus's `via()`, returning a promise; `transmitsOffThread()` is true on I2C, false on SPI. `SSD1306DataTransport::offloaded()` and `offloads()`, and the `queue()` hook `SSD1306I2CTransport` fills. `transmitFrom()` and `batch()` send what they sent before; the window check moved into `window()`, shared by both.
+* **Verified**: 90 passed (728 assertions) on PHP 8.4.29 ZTS on macOS, in a fresh copy installed from Packagist on `gpio/*` 0.12.3, `venusian-voyager/*` 0.12.1 and Pest 5.5.0; `tests/TransmitOffThreadTest.php` is the new file. Live on the Pi 5's panel through Topside's `WiredPanel`, timings in [drawing](/drawing.md); the panel was not watched.
+
 ## 2026-12-19
 * **Version**: 0.12.0 with the scrapyard-io 0.12 ecosystem: `version` 0.12.0, `dev-main` → `0.12.x-dev`; `gpio/*`, `venusian-voyager/*` and the `microscrap/*` suggestions `^0.12.0`; PHP `~8.4.27||^8.5.12`, the framework's floor; Pest v5, since Pest 4 does not install on PHP 8.6. The rebuild logged below as 0.11.5 was never tagged: 0.12.0 is its first release. CI is new: Ubuntu 24.04 and macOS 15, PHP 8.4, 8.5 and 8.6, NTS and ZTS. [testing](/runbooks/testing.md): the suite installs from Packagist, with no path repository. No API change.
 * **Verified**: 82 passed on PHP 8.4, 8.5 and 8.6, each NTS and ZTS, on macOS, and on Ubuntu 24.04 with PHP 8.4 NTS, 8.4 ZTS and 8.5 ZTS, on `gpio/*` 0.12.1, `venusian-voyager/*` 0.12.0 and Pest 5.4.0 from Packagist. No bench was run on 0.12.

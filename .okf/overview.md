@@ -31,7 +31,7 @@ sources:
 
 | Field | Value |
 |---|---|
-| Composer | `dept-of-scrapyard-robotics/ssd1306` **0.12.0**, alias `dev-main` → `0.12.x-dev` |
+| Composer | `dept-of-scrapyard-robotics/ssd1306` **0.12.1**, alias `dev-main` → `0.12.x-dev` |
 | PHP | `~8.4.27\|\|^8.5.12` |
 | Namespace | `DeptOfScrapyardRobotics\Displays\SSD1306\` → `src/` |
 | Provider | `Providers\SSD1306ServiceProvider` (`extra.venusian.providers`) |
@@ -43,11 +43,11 @@ Split components only.[^composer]
 
 | Package | Why |
 |---|---|
-| `gpio/contracts` ^0.12.0 | transports, `Transaction`, `DisplayPanel` + children (`StatesLayout`, `TransmitsFromMemory`), `DataCommander`; exception root |
-| `gpio/integrated-circuits` ^0.12.0 | `Bootable`, `DataRegister` |
-| `gpio/nuts-and-bolts` ^0.12.0 | `TransactionRunner` |
-| `venusian-voyager/nuts-and-bolts` ^0.12.0 | `ServiceProvider` |
-| `venusian-voyager/vessel` ^0.12.0 | `ControlPanel` — factories resolve `gpio.i2c` / `gpio.spi` / `gpio.digital` |
+| `gpio/contracts` ^0.12.3 | transports, `Transaction`, `DisplayPanel` + children (`StatesLayout`, `TransmitsFromMemory`, `TransmitsOffThread`), `DataCommander`; exception root |
+| `gpio/integrated-circuits` ^0.12.3 | `Bootable`, `DataRegister` |
+| `gpio/nuts-and-bolts` ^0.12.3 | `TransactionRunner` |
+| `venusian-voyager/nuts-and-bolts` ^0.12.1 | `ServiceProvider` |
+| `venusian-voyager/vessel` ^0.12.1 | `ControlPanel` — factories resolve `gpio.i2c` / `gpio.spi` / `gpio.digital` |
 
 Suggests: `gpio/i2c`, `gpio/spi`, `gpio/digital`, `microscrap/scrapyard-linux` (driver `native`), `microscrap/scrapyard-ftdi` (driver `ftdi`).
 

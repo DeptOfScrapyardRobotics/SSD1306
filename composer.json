@@ -2,7 +2,7 @@
     "name": "dept-of-scrapyard-robotics/ssd1306",
     "description": "Drive SSD1306 monochrome OLED displays over I2C or SPI with the ScrapyardIO GPIO framework.",
     "type": "library",
-    "version": "0.12.0",
+    "version": "0.12.1",
     "keywords": [
         "ssd1306",
         "oled",
@@ -21,23 +21,23 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "gpio/contracts": "^0.12.0",
-        "gpio/integrated-circuits": "^0.12.0",
-        "gpio/nuts-and-bolts": "^0.12.0",
-        "venusian-voyager/nuts-and-bolts": "^0.12.0",
-        "venusian-voyager/vessel": "^0.12.0"
+        "gpio/contracts": "^0.12.3",
+        "gpio/integrated-circuits": "^0.12.3",
+        "gpio/nuts-and-bolts": "^0.12.3",
+        "venusian-voyager/nuts-and-bolts": "^0.12.1",
+        "venusian-voyager/vessel": "^0.12.1"
     },
     "require-dev": {
-        "gpio/digital": "^0.12.0",
-        "gpio/i2c": "^0.12.0",
-        "gpio/spi": "^0.12.0",
+        "gpio/digital": "^0.12.3",
+        "gpio/i2c": "^0.12.3",
+        "gpio/spi": "^0.12.3",
         "pestphp/pest": "^5",
-        "venusian-voyager/config": "^0.12.0"
+        "venusian-voyager/config": "^0.12.1"
     },
     "suggest": {
-        "gpio/digital": "^0.12.0 - DC and RST pins for SSD1306SPITransport",
-        "gpio/i2c": "^0.12.0 - I2C connections for SSD1306I2CTransport",
-        "gpio/spi": "^0.12.0 - SPI connections for SSD1306SPITransport",
+        "gpio/digital": "^0.12.3 - DC and RST pins for SSD1306SPITransport",
+        "gpio/i2c": "^0.12.3 - I2C connections for SSD1306I2CTransport",
+        "gpio/spi": "^0.12.3 - SPI connections for SSD1306SPITransport",
         "microscrap/scrapyard-ftdi": "^0.12.0 - the ftdi driver: I2C, SPI and pins on an FT232H and its kin",
         "microscrap/scrapyard-linux": "^0.12.0 - the native driver: i2c-dev, spidev and libgpiod on Linux"
     },
